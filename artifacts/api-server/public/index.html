@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0a0a14" />
+<title>海外捕风仪</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  /* ============ 重置 + 主题色 ============ */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0a14;
+    --bg-card: #15152a;
+    --bg-card-hover: #1d1d38;
+    --border: #2a2a4a;
+    --text: #e8e8f0;
+    --text-dim: #8a8aa8;
+    --accent: #ff3b6b;
+    --accent-dim: #ff3b6b33;
+    --warn: #ffb13b;
+    --good: #3bff9c;
+    --info: #3b9cff;
+  }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+  body {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 16px 16px 100px;
+    min-height: 100vh;
+  }
+
+  /* ============ 顶部标题 ============ */
+  .header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 20px; padding-top: env(safe-area-inset-top);
+  }
+  .header h1 {
+    font-size: 22px; font-weight: 700;
+    background: linear-gradient(135deg, #ff3b6b, #ffb13b);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .header .subtitle { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+  .header .status {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--good); box-shadow: 0 0 8px var(--good);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* ============ 统计卡片 ============ */
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 12px; margin-bottom: 20px;
+  }
+  .stat-card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px;
+  }
+  .stat-card .label { font-size: 12px; color: var(--text-dim); margin-bottom: 6px; }
+  .stat-card .value { font-size: 32px; font-weight: 700; }
+  .stat-card.high .value { color: var(--accent); }
+  .stat-card.warn .value { color: var(--warn); }
+
+  /* ============ 模块标题 ============ */
+  .section-title {
+    font-size: 14px; font-weight: 600; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: 0.5px;
+    margin: 24px 0 12px; padding: 0 4px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  /* ============ 词云 ============ */
+  .wordcloud {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px; min-height: 100px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center;
+  }
+  .wordcloud .word {
+    padding: 6px 12px; background: var(--bg-card-hover);
+    border-radius: 999px; cursor: pointer;
+    transition: all 0.2s; user-select: none;
+    border: 1px solid transparent;
+  }
+  .wordcloud .word:active { transform: scale(0.95); border-color: var(--accent); }
+  .wordcloud .empty { color: var(--text-dim); font-size: 14px; }
+
+  /* ============ 时间轴 ============ */
+  .chart-wrap {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px; height: 220px;
+  }
+  .chart-wrap.empty {
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-dim); font-size: 14px;
+  }
+
+  /* ============ 案例列表 ============ */
+  .case-list { display: flex; flex-direction: column; gap: 12px; }
+  .case-card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px;
+    position: relative; overflow: hidden;
+    touch-action: pan-y;
+    transition: transform 0.2s;
+  }
+  .case-card.swiping { transition: none; }
+  .case-card .top-row {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 12px; margin-bottom: 8px;
+  }
+  .case-card .brand-badge {
+    font-size: 12px; padding: 4px 10px;
+    background: var(--accent-dim); color: var(--accent);
+    border-radius: 999px; font-weight: 600; white-space: nowrap;
+  }
+  .case-card .brand-badge.generic { background: #3b9cff33; color: var(--info); }
+  .case-card .score-pill {
+    font-size: 18px; font-weight: 700;
+    padding: 4px 12px; border-radius: 999px;
+    background: var(--bg-card-hover); white-space: nowrap;
+  }
+  .case-card .score-pill.high { background: var(--accent); color: white; }
+  .case-card .score-pill.mid { background: var(--warn); color: #000; }
+  .case-card .summary {
+    font-size: 14px; color: var(--text); margin: 8px 0;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .case-card .meta {
+    font-size: 12px; color: var(--text-dim);
+    display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0;
+  }
+  .case-card .meta span::before { content: "· "; }
+  .case-card .meta span:first-child::before { content: ""; }
+  .case-card .attack {
+    background: rgba(255, 59, 107, 0.08); border-left: 3px solid var(--accent);
+    padding: 8px 12px; border-radius: 4px; margin-top: 10px;
+    font-size: 13px;
+  }
+  .case-card .attack-label { font-size: 11px; color: var(--accent); font-weight: 600; margin-bottom: 4px; }
+  .case-card .actions {
+    display: flex; gap: 8px; margin-top: 12px;
+  }
+  .case-card .actions button {
+    flex: 1; padding: 10px; font-size: 13px;
+    border: 1px solid var(--border); background: var(--bg-card-hover);
+    color: var(--text); border-radius: 10px; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .case-card .actions button:active { transform: scale(0.97); background: var(--accent-dim); }
+  .case-card .label-hint {
+    font-size: 11px; color: var(--text-dim);
+    text-align: center; margin-top: 10px;
+  }
+  .case-card.labeled::after {
+    content: "✓ 已标注";
+    position: absolute; top: 12px; right: 12px;
+    background: var(--good); color: #000;
+    font-size: 10px; padding: 2px 8px; border-radius: 999px; font-weight: 600;
+  }
+
+  /* ============ 底部固定按钮 ============ */
+  .footer-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: rgba(10, 10, 20, 0.95);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    display: flex; gap: 12px;
+    max-width: 720px; margin: 0 auto;
+  }
+  .footer-bar button {
+    flex: 1; min-height: 52px; font-size: 16px; font-weight: 600;
+    border: none; border-radius: 14px; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .footer-bar .patrol {
+    background: linear-gradient(135deg, #ff3b6b, #ff6b3b);
+    color: white;
+  }
+  .footer-bar .export {
+    background: var(--bg-card); color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .footer-bar button:active { transform: scale(0.97); }
+  .footer-bar button:disabled { opacity: 0.5; }
+
+  /* ============ Toast ============ */
+  .toast {
+    position: fixed; top: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--bg-card); border: 1px solid var(--border);
+    color: var(--text); padding: 12px 18px; border-radius: 12px;
+    font-size: 14px; z-index: 1000;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s;
+    max-width: 90%;
+  }
+  .toast.show { opacity: 1; }
+
+  /* ============ 标注弹层 ============ */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    display: none; align-items: flex-end; justify-content: center; z-index: 999;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    background: var(--bg-card); width: 100%; max-width: 720px;
+    border-radius: 20px 20px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+  }
+  .modal h3 { margin-bottom: 16px; font-size: 16px; }
+  .modal .options { display: flex; flex-direction: column; gap: 8px; }
+  .modal .options button {
+    padding: 14px; background: var(--bg-card-hover); border: 1px solid var(--border);
+    color: var(--text); border-radius: 12px; font-size: 15px;
+    cursor: pointer; text-align: left;
+  }
+  .modal .options button:active { background: var(--accent-dim); }
+  .modal .cancel { color: var(--text-dim); margin-top: 8px; text-align: center; }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div>
+    <h1>🌬 海外捕风仪</h1>
+    <div class="subtitle">竞品弱点自动巡逻 · <span id="lastSync">加载中...</span></div>
+  </div>
+  <div class="status" title="服务运行中"></div>
+</header>
+
+<!-- 统计卡片 -->
+<section class="stats-grid">
+  <div class="stat-card high">
+    <div class="label">今日高价值弱点</div>
+    <div class="value" id="statTodayHigh">-</div>
+  </div>
+  <div class="stat-card warn">
+    <div class="label">趋势预警</div>
+    <div class="value" id="statTrendAlerts">-</div>
+  </div>
+</section>
+
+<!-- 词云 -->
+<div class="section-title">
+  <span>🏷 槽点词云</span>
+  <span style="font-size:11px; color:var(--text-dim); text-transform:none;">点击钻取</span>
+</div>
+<div class="wordcloud" id="wordcloud"><span class="empty">暂无数据，跑一次巡逻试试</span></div>
+
+<!-- 时间轴 -->
+<div class="section-title"><span>📈 7 日发现节奏</span></div>
+<div class="chart-wrap" id="chartWrap"><canvas id="timelineChart"></canvas></div>
+
+<!-- 最新案例 -->
+<div class="section-title">
+  <span>🎯 最新案例</span>
+  <span id="filterTag" style="font-size:11px; color:var(--accent); text-transform:none; cursor:pointer; display:none;">清除筛选 ✕</span>
+</div>
+<section class="case-list" id="caseList">
+  <div style="color:var(--text-dim); text-align:center; padding:40px 0;">加载中...</div>
+</section>
+
+<!-- 底部按钮 -->
+<div class="footer-bar">
+  <button class="patrol" id="btnPatrol">⚡ 立即巡逻</button>
+  <button class="export" id="btnExport">📥 导出今日</button>
+</div>
+
+<!-- 标注弹层 -->
+<div class="modal-mask" id="labelModal">
+  <div class="modal">
+    <h3>这条评论实际指向？</h3>
+    <div class="options" id="labelOptions"></div>
+    <div class="cancel" onclick="closeLabelModal()">取消</div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================ 工具函数 ============================
+const $ = (id) => document.getElementById(id);
+function toast(msg, ms = 2200) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), ms);
+}
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+// ============================ 状态 ============================
+let allCases = [];
+let competitors = []; // 用于标注下拉
+let currentFilterTag = null;
+let chartInstance = null;
+
+// ============================ 加载数据 ============================
+async function loadAll() {
+  try {
+    const [stats, cases, wc, tl] = await Promise.all([
+      api("/api/stats"),
+      api("/api/cases"),
+      api("/api/wordcloud"),
+      api("/api/timeline"),
+    ]);
+    allCases = cases;
+    renderStats(stats);
+    renderWordcloud(wc);
+    renderTimeline(tl);
+    renderCases();
+    $("lastSync").textContent = `更新于 ${new Date().toLocaleTimeString("zh-CN", {hour:"2-digit", minute:"2-digit"})}`;
+  } catch (e) {
+    toast("加载失败：" + e.message);
+  }
+}
+
+function renderStats(s) {
+  $("statTodayHigh").textContent = s.todayHigh ?? 0;
+  $("statTrendAlerts").textContent = s.trendAlerts ?? 0;
+}
+
+function renderWordcloud(items) {
+  const el = $("wordcloud");
+  if (!items || items.length === 0) {
+    el.innerHTML = '<span class="empty">暂无数据，跑一次巡逻试试</span>';
+    return;
+  }
+  // 找最大值，按比例放大字号
+  const max = Math.max(...items.map((x) => x.count));
+  el.innerHTML = items.map((it) => {
+    const ratio = it.count / max;
+    const fontSize = 12 + Math.round(ratio * 14); // 12px ~ 26px
+    const opacity = 0.5 + ratio * 0.5;
+    return `<span class="word" style="font-size:${fontSize}px; opacity:${opacity}" data-tag="${it.tag}">${it.tag} <span style="opacity:0.5">${it.count}</span></span>`;
+  }).join("");
+  el.querySelectorAll(".word").forEach((w) => {
+    w.onclick = () => {
+      currentFilterTag = w.dataset.tag;
+      $("filterTag").style.display = "inline";
+      $("filterTag").textContent = `仅看「${currentFilterTag}」 ✕`;
+      renderCases();
+      window.scrollTo({ top: $("caseList").offsetTop - 80, behavior: "smooth" });
+    };
+  });
+}
+
+$("filterTag").onclick = () => {
+  currentFilterTag = null;
+  $("filterTag").style.display = "none";
+  renderCases();
+};
+
+function renderTimeline(data) {
+  const wrap = $("chartWrap");
+  if (!data || data.length === 0) {
+    wrap.classList.add("empty");
+    wrap.innerHTML = "暂无数据";
+    return;
+  }
+  wrap.classList.remove("empty");
+  wrap.innerHTML = '<canvas id="timelineChart"></canvas>';
+  const ctx = $("timelineChart").getContext("2d");
+  if (chartInstance) chartInstance.destroy();
+  chartInstance = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: data.map((d) => d.date.slice(5)),
+      datasets: [
+        { label: "全部", data: data.map((d) => d.total - d.high), backgroundColor: "#3b9cff", stack: "a" },
+        { label: "高分(≥7)", data: data.map((d) => d.high), backgroundColor: "#ff3b6b", stack: "a" },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: "#8a8aa8", font: { size: 11 } } },
+      },
+      scales: {
+        x: { ticks: { color: "#8a8aa8", font: { size: 10 } }, grid: { display: false } },
+        y: { ticks: { color: "#8a8aa8", font: { size: 10 }, stepSize: 1 }, grid: { color: "#2a2a4a" }, beginAtZero: true },
+      },
+    },
+  });
+}
+
+function renderCases() {
+  const el = $("caseList");
+  let list = allCases;
+  if (currentFilterTag) list = list.filter((c) => c.trendTag === currentFilterTag);
+  if (list.length === 0) {
+    el.innerHTML = '<div style="color:var(--text-dim); text-align:center; padding:40px 0;">暂无案例</div>';
+    return;
+  }
+  el.innerHTML = list.slice(0, 50).map((c) => caseHtml(c)).join("");
+  bindCaseEvents();
+}
+
+function caseHtml(c) {
+  const score = Number(c.finalScore || 0);
+  const scoreClass = score >= 8 ? "high" : score >= 6 ? "mid" : "";
+  const brandClass = c.isGeneric ? "generic" : "";
+  const dateStr = new Date(c.date).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return `
+    <article class="case-card" data-id="${c.id}">
+      <div class="top-row">
+        <div>
+          <div class="brand-badge ${brandClass}">${escapeHtml(c.brand || "未识别")}</div>
+        </div>
+        <div class="score-pill ${scoreClass}">${score.toFixed(1)}</div>
+      </div>
+      <div class="summary">${escapeHtml(c.translatedText || c.originalText.slice(0, 100))}</div>
+      <div class="meta">
+        <span>🏷 ${escapeHtml(c.trendTag || "其他")}</span>
+        <span>📊 7日同类 ${c.frequencyCount || 1}</span>
+        <span>💔 劝退 ${c.purchaseKillScore || "-"}/10</span>
+        <span>⏰ ${dateStr}</span>
+      </div>
+      <div class="attack">
+        <div class="attack-label">🎬 攻击文案</div>
+        ${escapeHtml(c.attackAngle || "(待生成)")}
+      </div>
+      <div class="actions">
+        <button data-act="source" data-url="${escapeAttr(c.sourceUrl)}">看原帖</button>
+        <button data-act="label">标注归类</button>
+      </div>
+    </article>
+  `;
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function escapeAttr(s) { return escapeHtml(s); }
+
+function bindCaseEvents() {
+  document.querySelectorAll(".case-card").forEach((card) => {
+    card.querySelectorAll("button[data-act]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const act = btn.dataset.act;
+        const id = card.dataset.id;
+        if (act === "source") window.open(btn.dataset.url, "_blank");
+        else if (act === "label") openLabelModal(id);
+      };
+    });
+    // 滑动手势：左滑标注
+    let startX = 0, dx = 0, swiping = false;
+    card.addEventListener("touchstart", (e) => {
+      startX = e.touches[0].clientX; swiping = true;
+      card.classList.add("swiping");
+    });
+    card.addEventListener("touchmove", (e) => {
+      if (!swiping) return;
+      dx = e.touches[0].clientX - startX;
+      if (dx < 0 && dx > -120) card.style.transform = `translateX(${dx}px)`;
+    });
+    card.addEventListener("touchend", () => {
+      swiping = false; card.classList.remove("swiping");
+      if (dx < -80) {
+        openLabelModal(card.dataset.id);
+      }
+      card.style.transform = "";
+      dx = 0;
+    });
+  });
+}
+
+// ============================ 标注弹层 ============================
+function openLabelModal(caseId) {
+  const opts = $("labelOptions");
+  opts.innerHTML = competitors.map((c) =>
+    `<button data-val="${c.id}">📌 ${escapeHtml(c.name)}</button>`
+  ).join("") + `<button data-val="generic">🌐 通用槽点（不指向具体竞品）</button>`;
+  opts.querySelectorAll("button").forEach((b) => {
+    b.onclick = () => submitLabel(caseId, b.dataset.val);
+  });
+  $("labelModal").classList.add("show");
+}
+function closeLabelModal() { $("labelModal").classList.remove("show"); }
+
+async function submitLabel(caseId, label) {
+  closeLabelModal();
+  try {
+    await api("/api/label", { method: "POST", body: JSON.stringify({ caseId, label }) });
+    toast("已标注");
+    // 标记 UI
+    const card = document.querySelector(`.case-card[data-id="${caseId}"]`);
+    if (card) card.classList.add("labeled");
+    // 后台静默刷新
+    setTimeout(loadAll, 500);
+  } catch (e) {
+    toast("标注失败：" + e.message);
+  }
+}
+
+// 点击遮罩关闭
+$("labelModal").addEventListener("click", (e) => {
+  if (e.target.id === "labelModal") closeLabelModal();
+});
+
+// ============================ 底部按钮 ============================
+$("btnPatrol").onclick = async () => {
+  const btn = $("btnPatrol");
+  btn.disabled = true; btn.textContent = "巡逻中...";
+  try {
+    await api("/api/patrol", { method: "POST" });
+    toast("巡逻已启动，约 30 秒后自动刷新");
+    setTimeout(() => { loadAll(); btn.disabled = false; btn.textContent = "⚡ 立即巡逻"; }, 30000);
+  } catch (e) {
+    toast("启动失败：" + e.message);
+    btn.disabled = false; btn.textContent = "⚡ 立即巡逻";
+  }
+};
+
+$("btnExport").onclick = () => {
+  window.location.href = "/api/export.csv";
+};
+
+// ============================ 启动 ============================
+// 内置已知竞品列表（与后端 config.js 保持一致即可）
+// 实际生产可加 GET /api/competitors 同步，这里写死避免一次请求
+competitors = [
+  { id: "competitor_a", name: "Anker Soundcore" },
+  { id: "competitor_b", name: "JBL" },
+  { id: "competitor_c", name: "Bose" },
+];
+
+loadAll();
+// 每 60 秒自动刷新
+setInterval(loadAll, 60000);
+</script>
+</body>
+</html>
