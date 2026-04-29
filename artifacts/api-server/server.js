@@ -23,6 +23,33 @@ dotenv.config();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_FILE = path.join(__dirname, "data", "weaknesses.json");
 const LABELS_FILE = path.join(__dirname, "data", "labels.json");
+const COUNTER_ASSETS_FILE = path.join(__dirname, "data", "counterAssets.json");
+
+// -----------------------------------------------------------------------------
+// 反击素材库：config.js 里的是默认值，运行时可通过 API 覆盖
+// 数据结构：{ [competitorId]: string[] }；存在键就完整覆盖该竞品的素材
+// -----------------------------------------------------------------------------
+async function loadCounterAssetOverrides() {
+  try {
+    const raw = await fs.readFile(COUNTER_ASSETS_FILE, "utf-8");
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+async function saveCounterAssetOverrides(overrides) {
+  await fs.writeFile(COUNTER_ASSETS_FILE, JSON.stringify(overrides, null, 2), "utf-8");
+}
+
+// 把 config.js 默认值 + 用户覆盖合并成"有效竞品列表"
+async function getEffectiveCompetitors() {
+  const overrides = await loadCounterAssetOverrides();
+  return COMPETITORS.map((c) => ({
+    ...c,
+    counterAssets: Array.isArray(overrides[c.id]) ? overrides[c.id] : c.counterAssets,
+  }));
+}
 
 // -----------------------------------------------------------------------------
 // 数据持久化：本地 JSON 文件，足够个人使用
@@ -151,7 +178,7 @@ async function runPatrolOnce() {
 
       const card = await analyzeCandidate(cand, {
         existing7dForSimilar: existing,
-        knownCompetitors: COMPETITORS,
+        knownCompetitors: await getEffectiveCompetitors(),
       });
 
       cases.push(card);
@@ -307,6 +334,46 @@ app.post("/api/label", async (req, res) => {
     }
   }
   await saveCases(cases);
+  res.json({ ok: true });
+});
+
+// 反击素材库：获取所有竞品 + 当前生效的素材列表
+app.get("/api/competitors", async (_req, res) => {
+  const list = await getEffectiveCompetitors();
+  // 同时告诉前端哪些被覆盖了，便于显示「自定义」标签
+  const overrides = await loadCounterAssetOverrides();
+  res.json(list.map((c) => ({
+    id: c.id,
+    name: c.name,
+    aliases: c.aliases,
+    models: c.models,
+    counterAssets: c.counterAssets,
+    isCustomized: Object.prototype.hasOwnProperty.call(overrides, c.id),
+  })));
+});
+
+// 反击素材库：更新某竞品的素材列表（完整替换；空数组 = 清空）
+app.post("/api/counter-assets", async (req, res) => {
+  const { competitorId, assets } = req.body || {};
+  if (!competitorId || !Array.isArray(assets)) {
+    return res.status(400).json({ error: "需要 competitorId 和 assets 数组" });
+  }
+  if (!COMPETITORS.find((c) => c.id === competitorId)) {
+    return res.status(404).json({ error: "竞品不存在" });
+  }
+  const overrides = await loadCounterAssetOverrides();
+  // 去掉空白行 + 去重
+  const cleaned = [...new Set(assets.map((s) => String(s).trim()).filter(Boolean))];
+  overrides[competitorId] = cleaned;
+  await saveCounterAssetOverrides(overrides);
+  res.json({ ok: true, count: cleaned.length });
+});
+
+// 反击素材库：恢复某竞品到 config.js 默认值
+app.delete("/api/counter-assets/:competitorId", async (req, res) => {
+  const overrides = await loadCounterAssetOverrides();
+  delete overrides[req.params.competitorId];
+  await saveCounterAssetOverrides(overrides);
   res.json({ ok: true });
 });
 
